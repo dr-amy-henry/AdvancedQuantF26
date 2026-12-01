@@ -1,0 +1,54 @@
+---
+title: "Bird_Abundance_Analysis_AC_2022.05.09"
+author: "Canney_Alexis"
+date: "5/9/2022"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{r Working Directory}
+setwd("C:/Users/alcan/OneDrive - personalmicrosoftsoftware.uci.edu/grad school/year 2/capstone/datafiles")
+```
+
+```{r Installing Packages}
+# install.packages("tidyverse")
+library(tidyverse)
+# install.packages("dplyr")
+library(dplyr)
+# install.packages("lubridate")
+library(lubridate)
+```
+
+```{r Importing Data}
+# Clearing the environment if it's too crowded
+# rm(list=ls())
+
+birds <- read.csv(file = "prism_summarized_seasons_NoNA5.csv")
+
+```
+
+```{r}
+# Make time series data
+ts_birds <- ts(birds$bird_abundance_per_100_net_hours)
+
+#install.packages("Kendall")
+library(Kendall)
+
+# A Mann-Kendall Trend Test is used to determine whether or not a trend exists in time series data. It is a non-parametric test, meaning there is no underlying assumption made about the normality of the data.
+# Note that we can also perform a seasonally-adjusted Mann-Kendall Trend Test to account for any seasonality in the data by using the SeasonalMannKendall(x) command.
+SeasonalMannKendall(ts_birds)
+# tau = 0.26, 2-sided pvalue =0.039728
+# Significant!
+
+```
+```{r}
+
+ggplot(birds)+
+  aes(x=year, y=bird_abundance_per_100_net_hours)+
+  geom_line()
+  
+```

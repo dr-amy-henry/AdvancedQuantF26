@@ -1,0 +1,523 @@
+---
+title: "Kelp Analysis"
+author: "Amy Henry"
+date: "5/7/2021"
+output: html_document
+---
+
+Load Packages
+```{r}
+install.packages("tidyverse")
+install.packages("tidyr")
+install.packages("tseries")
+install.packages("astsa")
+install.packages("zoo")
+install.packages("openxlsx")
+install.packages("dplyr")
+install.packages("magrittr")
+install.packages("devtools")
+
+library(tidyverse)
+library(tidyr)
+library(tseries)
+library(astsa)
+library(zoo)
+library(openxlsx)
+library(dplyr)
+library(magrittr)
+library(devtools)
+```
+Load Data
+Data set was reformatted in Excel to have (only summer season, year, sites)
+```{r}
+Summer_Kelp <- read_excel("Summer_Kelp.xlsx")
+```
+# ANALYSIS COOKBOOK:
+## Question:  Which sites have the most abundant offshore biomass? (NOW)
+### 1. Indicators for current biomass
+#### a. Summer biomass for site from last 5 years (since the last El Niño)
+- Why? Data since the last El Niño, so shows how much since recovery
+- Calculate these values: MEAN, SD
+```{r}
+Summer_Kelp[33:37, ] #isolating summer kelp data to last five rows 
+FiveYears <- Summer_Kelp[33:37, ] #naming last 5 summer data 
+```
+
+```{r}
+FiveYearSum <- FiveYears %>%
+  mutate_at(c(4:13), as.numeric) %>%
+  pivot_longer(4:13, values_to = "Biomass", names_to = "Site") %>%
+  group_by(Site) %>%
+  summarize(mean = mean(Biomass), sd = sd(Biomass), se = sd(Biomass)/sqrt(5))
+```
+
+PLOT: sites on the x-axis, points or bars with error bars for SD, points will be the mean biomass for the last 5 years
+```{r} 
+FiveYearSummer_Graph <- FiveYearSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + 
+  aes(Site, mean, y= mean/1000, fill = Site) + 
+  geom_col(stat = "identity", fill = "forest green" ) + 
+  geom_errorbar(aes(ymin = ((mean - se)/1000), ymax = ((mean + se)/1000), width = 0.25)) + theme_linedraw() + labs(y = "Biomass (1000 kg)", x = "Site", title = "A") + theme(plot.title = element_text(hjust = 0.5))
+print(FiveYearSummer_Graph)
+```
+```{r}
+                                                                                          tiff('FiveYearSummer_Graph.tiff', units = "in", width = 7.5, height =6, res = 300)
+print(FiveYearSummer_Graph)
+dev.off()
+```
+#### b. Whole-year mean annual biomass for the last 5 years (includes whole-year data, not just summer data)
+- Why? Data since the last El Niño, so shows how much since recovery
+
+Load Data
+```{r}
+Seasonal_Data <- read_excel("Seasonal_Data.xlsx")
+#isolating data with all seasons to just last 5 years 
+Seasonal_Data[129:147, ]
+AllSeasons5Years <-Seasonal_Data[129:147, ]
+```
+Calculate these values: MEAN, SD
+```{r}
+AllSeasons5YearsSum <- AllSeasons5Years %>%
+  mutate_at(c(4:13), as.numeric) %>%
+  pivot_longer(4:13, values_to = "Biomass", names_to = "Site") %>%
+  group_by(Site) %>%
+  summarize(mean = mean(Biomass), sd = sd(Biomass), se = sd(Biomass)/sqrt(5))
+```
+PLOT: sites on the x-axis, points or bars with error bars for SD, points will be the mean biomass for the last 5 years.
+```{r}
+AllSeasons5Year_Graph <- AllSeasons5YearsSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + aes(Site, mean, y=mean/1000) + geom_col(stat = "identity", fill = "forest green" ) + geom_errorbar(aes(ymin = ((mean - se)/1000), ymax = ((mean + se)/1000), width = .25)) + theme_linedraw() + labs(y = "Biomass (1000 kg)", x = "Site", title = "B") + theme(plot.title = element_text(hjust = 0.5))
+print(AllSeasons5Year_Graph)
+```
+```{r}
+tiff('AllSeason5Year_Graph.tiff', units= "in", width = 7.5, height = 6, res = 300)
+print(AllSeasons5Year_Graph)
+dev.off()
+```
+
+### 2. Indicators for persistence (aka, inter-annual variability)
+ 
+#### a. STANDARD DEVIATION: 
+-Why: Summer biomass mean of all years + mean/standard deviation for all sties
+- Calculate these values:
+SD for each site across ALL years of data for just summer obs.
+Mean for each site across ALL years of data for just summer 
+
+```{r}
+SummerKelpSum <- Summer_Kelp %>%
+  mutate_at(c(4:13), as.numeric) %>%
+  pivot_longer(4:13, values_to = "Biomass", names_to = "Site") %>%
+  group_by(Site) %>%
+  summarize(mean = mean(Biomass,na.rm=TRUE,), sd = sd(Biomass, na.rm = TRUE), se =sd(Biomass/sqrt(5),na.rm=TRUE))
+View(SummerKelpSum)
+```
+
+ALL SEASONS ALL YEARS
+```{r}
+SeasonalDataSum <- Seasonal_Data %>%
+  mutate_at(c(4:13), as.numeric) %>%
+  pivot_longer(4:13, values_to = "Biomass", names_to = "Site") %>%
+  group_by(Site) %>%
+  summarize(mean = mean(Biomass, na.rm = TRUE), sd = sd(Biomass, na.rm = TRUE), se = sd(Biomass, na.rm = TRUE)/sqrt(5))
+View(SeasonalDataSum)
+```
+
+WHAT IT MEANS:
+If SD is LOW
+H1: The kelp bed is very consistent 
+H2: There’s no kelp and that doesn’t vary much
+If SD is HIGHER
+H1: The kelp is very variable
+H2: The kelp is abundant and also variable
+
+HOW TO SHOW IT (as soon as you make it send it to Amy to help interpret):
+Scatter plot with one point per site: 
+X-axis: mean (of all the years) is on the X axis, 
+Y-axis: SD  (of all the years)
+
+Avg Biomass by SD 
+```{r}
+MeanxSD <- read_excel("MeanxSD.xlsx")
+tiff('KelpBiomassAbundancebyVariability.tiff', units = "in", width = 7.5, height = 6, res = 300)
+KelpBiomassAbundanceByVariability <-plot(MeanxSD$Mean, MeanxSD$StDev, main = "Kelp Biomass Abundance by Variability", ylab = "Standard Deviation", xlab = "Mean Biomass")
+print(KelpBiomassAbundanceByVariability)
+dev.off()
+```
+
+Avg Biomass by Coefficient of Variance******
+```{r}
+#Add site labels after the fact 
+KelpBiomassByCoV_Graph <- read_excel("Abundance_Variability.xlsx")
+tiff('KelpBiomassByCoV.tiff', units = "in", width = 6.75, height = 6, res = 300)
+KelpBiomassByCoV_Graph <- plot(Abundance_Variability$Mean, Abundance_Variability$CV, ylab = "Coefficient of Variation", xlab = "Mean Biomass")
+print(KelpBiomassByCoV_Graph)
+dev.off()
+```
+All Seasons All Years 
+```{r}
+SeasonalDataSum_Graph <- SeasonalDataSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + 
+  aes(Site, mean, y=mean/1000, fill=Site) + 
+  geom_col(stat= "identity", fill ="forest green") + 
+  theme_linedraw() + 
+  geom_errorbar(aes(ymin=((mean-se)/1000), ymax=((mean+se)/1000), width=0.25)) + 
+  labs(y="Mean Kelp Biomass (1000 kg)",x="Site", title = "c") + 
+  theme(legend.position = "none")
+print(SeasonalDataSum_Graph)
+```
+
+```{r}
+tiff('SeasonalDataSum_Graph.tiff', units = "in", width = 8, height = 8, res = 300)
+print(SeasonalDataSum_Graph)
+dev.off()
+```
+
+Present these values in a TABLE with sites on the rows and mean/sd in the columns
+```{r}
+Abundance_Variability <- read_excel("Abundance_Variability.xlsx")
+View(Abundance_Variability)
+```
+
+###Export 3 graphs together:
+A: Summer Average Kelp Biomass (2016-2020)
+B: Average Annual Kelp Biomass (2016-2020)
+C: Average Annual giant kelp (1984-2020)
+```{r}
+devtools::install_github("thomasp85/patchwork")
+library(patchwork)
+```
+
+#Combined graphs Rainbow version
+```{r}
+#5 Year Summer Average
+Summer_Average_Kelp_Biomass_RB <- FiveYearSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + aes(Site, mean, y=mean/1000, fill=Site) + geom_col() + geom_errorbar(aes(ymin = ((mean - se)/1000), ymax = ((mean + se)/1000), width = .25)) + theme_linedraw() + labs( y= element_blank(), title = "A") + theme(axis.ticks.x= element_blank() ,axis.text.x= element_blank(), legend.position = "none")
+print(Summer_Average_Kelp_Biomass_RB)
+```
+
+#5 Years, all season averege
+```{r}
+Average_Annual_5Years_Kelp_Biomass_RB <- AllSeasons5YearsSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + aes(Site, mean, y=mean/1000, fill=Site) + geom_col()+ theme_linedraw() + geom_errorbar(aes(ymin = ((mean - se)/1000), ymax = ((mean + se)/1000), width = .25)) + labs(y= element_blank(), title = "B") +
+theme(axis.ticks.x= element_blank() ,axis.text.x= element_blank(), legend.position = "none")
+print(Average_Annual_5Years_Kelp_Biomass_RB)
+```
+
+#All year, all seasons average without legend
+```{r}
+Average_Annual_Giant_kelp_1984_2020_RB <- SeasonalDataSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + 
+  aes(Site, mean, y=mean/1000, fill=Site) + 
+  geom_col() + 
+  theme_linedraw() + 
+  geom_errorbar(aes(ymin=((mean-se)/1000), ymax=((mean+se)/1000), width=0.25)) + 
+  labs(y= element_blank(), title = "C") +
+  theme(axis.ticks.x= element_blank() ,axis.text.x= element_blank(), legend.position = "none")
+print(Average_Annual_Giant_kelp_1984_2020_RB)
+```
+
+
+#All year, all seasons average with legend
+```{r}
+Average_Annual_Giant_kelp_1984_2020_RB_lg <- SeasonalDataSum %>%
+  mutate(Site = fct_relevel(Site, 
+            "CDM1-2", "CCSP1-2", "CCSP3", "EB1", 
+            "CB1, SC1-3", "WC1, MC1", "GI1, TI1", "MB1",
+            "DP1", "DP2-3")) %>%
+ggplot() + 
+  aes(Site, mean, y=mean/1000, fill=Site) + 
+  geom_col() + 
+  theme_linedraw() + 
+  geom_errorbar(aes(ymin=((mean-se)/1000), ymax=((mean+se)/1000), width=0.25)) + 
+  labs(axis.title.x= element_blank(), axis.ticks.x= element_blank() ,axis.text.x= element_blank(), title = "C")
+print(Average_Annual_Giant_kelp_1984_2020_RB)
+```
+Obtain shared legend
+```{r}
+get_legend<-function(myggplot){
+  tmp <- ggplot_gtable(ggplot_build(myggplot))
+  leg <- which(sapply(tmp$grobs, function(x) x$name) == "guide-box")
+  legend <- tmp$grobs[[leg]]
+  return(legend)
+}
+
+shared_legend<-get_legend(Average_Annual_Giant_kelp_1984_2020_RB_lg)
+```
+Combine plots:
+```{r}
+Average_Kelp_Biomass_3_in_1<- gridExtra::grid.arrange(Summer_Average_Kelp_Biomass_RB, Average_Annual_5Years_Kelp_Biomass_RB,Average_Annual_Giant_kelp_1984_2020_RB, shared_legend, left= "Mean Kelp Biomass (1000 kg)", ncol=2, nrow=2)
+```
+```{r}
+tiff('Average_Kelp_Biomass_3_in_1.tiff', , unit = 'in', width = 7.5, height = 9, res = 300)
+Average_Kelp_Biomass_3_in_1<- gridExtra::grid.arrange(Summer_Average_Kelp_Biomass_RB, Average_Annual_5Years_Kelp_Biomass_RB,Average_Annual_Giant_kelp_1984_2020_RB, shared_legend, left= "Mean Kelp Biomass (1000 kg)", ncol=2, nrow=2)
+print(Average_Kelp_Biomass_3_in_1)
+dev.off()
+```
+#### b. STATIONARITY: 
+- Why: how stable the data is- is there a change in mean occurring over time? Is the mean and variability relatively consistent over time.
+
+This makes R know that the data is time series
+Last NA value in EB1 is 1993, Last NA value in GI1_TI1 is 1985
+Used data after 1993 for EB1 and after 1985 for GI1_TI1 to remove NA values
+```{r}
+CDM1_2_Seasonal_Data_TS <- ts(Seasonal_Data$`CDM1-2`)
+CCSP1_2_Seasonal_Data_TS <- ts(Seasonal_Data$`CCSP1-2`)
+CCSP3_Seasonal_Data_TS <- ts(Seasonal_Data$CCSP3)
+EB1_Seasonal_Data_TS <- ts(as.numeric(Seasonal_Data$EB1[Seasonal_Data$Year > 1993]))
+CB1_SC1_3_Seasonal_Data_TS <- ts(Seasonal_Data$`CB1, SC1-3`)
+WC1_MC1_Seasonal_Data_TS <- ts(Seasonal_Data$`WC1, MC1`)
+GI1_TI1_Seasonal_Data_TS <- ts(as.numeric(Seasonal_Data$`GI1, TI1`[Seasonal_Data$Year > 1985]))
+MB1_Seasonal_Data_TS <- ts(Seasonal_Data$MB1)
+DP1_Seasonal_Data_TS <- ts(Seasonal_Data$DP1)
+DP2_3_Seasonal_Data_TS <- ts(Seasonal_Data$`DP2-3`)
+```
+
+How to interpret it: Yes or no, is it stationary or not? 
+Calculate the moving average over 5 years intervals for the time series:
+k=20 because we are calculating 5 years intervals of quarterly data
+20 = 4 (quarter in a year) x 5 (years interval)
+```{r}
+CDM1_2_MA <- rollmean(CDM1_2_Seasonal_Data_TS, k= 20)
+CCSP1_2_MA <- rollmean(CCSP1_2_Seasonal_Data_TS, k= 20)
+CCSP3_MA<- rollmean(CCSP3_Seasonal_Data_TS, k= 20)
+EB1_MA<- rollmean(CDM1_2_Seasonal_Data_TS, k= 20)
+CB1_SC1_3_MA<- rollmean(CB1_SC1_3_Seasonal_Data_TS, k= 20)
+WC1_MC1_MA<- rollmean(WC1_MC1_Seasonal_Data_TS, k= 20)
+GI1_TI1_MA<- rollmean(GI1_TI1_Seasonal_Data_TS, k= 20) 
+MB1_MA<- rollmean(MB1_Seasonal_Data_TS, k= 20)
+DP1_MA<- rollmean(DP1_Seasonal_Data_TS, k= 20)
+DP2_3_MA<- rollmean(DP2_3_Seasonal_Data_TS, k= 20)
+```
+
+Line Plot: 
+X-axis: Time, 
+Y-axis: moving average OR just the average for each 5 year interval
+
+#APPLY CODE TO CHANGE SITE ORDER 
+```{r}
+tiff('BiomassMA_Graph.tiff', units = "in", width = 6.75, height = 6, res = 300)
+BiomassMA_Graph <- ts.plot(CDM1_2_MA,CCSP1_2_MA,CCSP3_MA,EB1_MA,CB1_SC1_3_MA,WC1_MC1_MA,GI1_TI1_MA,MB1_MA,DP1_MA,DP2_3_MA, xlab = "Year", ylab = "Kelp Biomass (kg)", gpars= list(col = rainbow(10)))
+legend("topleft", bty="n", lty=c(1,1), col=rainbow(10), legend=c("CDM1_2", "CCSP1_2", "CCSP3","EB1", "CB1_SC1-3", "WC1_MC1", "GI1_TI1", "MB1", "DP1", "DP2_3"))
+print(BiomassMA_Graph)
+dev.off()
+```
+
+#Can be useful to view individual plot but can be deleted as all plots were showed above
+```{r}
+plot(CDM1_2_MA)
+plot(CCSP1_2_MA)
+plot(CCSP3_MA)
+plot(EB1_MA)
+plot(CB1_SC1_3_MA)
+plot(WC1_MC1_MA)
+plot(GI1_TI1_MA)
+plot(MB1_MA)
+plot(DP1_MA)
+plot(DP2_3_MA)
+#Stationarity is LOW for all sites
+```
+
+
+
+- IF the mean moves around a ton, then stationarity is LOW (or data is just not stationary) 
+THEN THAT MEANS: There are large scale changes happening in the kelp, and its not very persistent (BAD)
+- If the mean only varies a smidgen, then data is stationary
+The kelp bed has pretty predictable dynamics (yay!) 
+https://www.itl.nist.gov/div898/handbook/pmc/section4/pmc442.htm
+
+#### c. AUTOCORRELATION:
+What is it: correlation of values from time N to some time in the past
+How to calculate it:
+Step 1: Plot: an autocorrelation plot has the lag on the x-axis and the autocorrelation value on the Y-axis
+https://www.itl.nist.gov/div898/handbook/eda/section3/autocopl.htm
+R function from package {tseries}: https://www.rdocumentation.org/packages/tseries/versions/0.1-2/topics/acf
+
+Time series plot
+```{r}
+tiff('TimeSeries_Plot.tiff', units = "in", width = 6.75, height = 6, res = 300)
+TimeSeries_Plot <- ts.plot(CDM1_2_Seasonal_Data_TS,CCSP1_2_Seasonal_Data_TS,CCSP3_Seasonal_Data_TS,EB1_Seasonal_Data_TS,CB1_SC1_3_Seasonal_Data_TS,WC1_MC1_Seasonal_Data_TS,GI1_TI1_Seasonal_Data_TS,MB1_Seasonal_Data_TS,DP1_Seasonal_Data_TS,DP2_3_Seasonal_Data_TS, xlab = "Year", ylab = "Kelp Biomass (kg)", gpars= list(col = rainbow(10)))
+legend("topleft", bty="n", lty=c(1,1), col=rainbow(10), legend=c("CDM1_2", "CCSP1_2", "CCSP3","EB1", "CB1_SC1-3", "WC1_MC1", "GI1_TI1", "MB1", "DP1", "DP2_3"))
+print(TimeSeries_Plot)
+dev.off()
+```
+
+#Can be useful to view individual plot but can be deleted as all plots were showed above
+```{r}
+plot(CDM1_2_Seasonal_Data_TS, type = "b")
+plot(CCSP1_2_Seasonal_Data_TS, type = "b")
+plot(CCSP3_Seasonal_Data_TS, type = "b")
+plot(EB1_Seasonal_Data_TS, type = "b")
+plot(CB1_SC1_3_Seasonal_Data_TS, type = "b")
+plot(WC1_MC1_Seasonal_Data_TS, type = "b")
+plot(GI1_TI1_Seasonal_Data_TS, type = "b")
+plot(MB1_Seasonal_Data_TS, type = "b")
+plot(DP1_Seasonal_Data_TS, type = "b")
+plot(DP2_3_Seasonal_Data_TS, type = "b")
+```
+
+Plot with  lag 4, there are data for 4 seasons in each year
+lag 4 will be the most appropirate to compute seasonal autocorrelation 
+BEST INTERVAL is 4 YEARS 
+```{r}
+lag1.plot(CDM1_2_Seasonal_Data_TS,4)
+lag1.plot(CCSP1_2_Seasonal_Data_TS,4)
+lag1.plot(CCSP3_Seasonal_Data_TS,4)
+lag1.plot(EB1_Seasonal_Data_TS,4) #from 1993
+lag1.plot(CB1_SC1_3_Seasonal_Data_TS,4)
+lag1.plot(WC1_MC1_Seasonal_Data_TS,4)
+lag1.plot(GI1_TI1_Seasonal_Data_TS,4) #from 1985
+lag1.plot(MB1_Seasonal_Data_TS,4)
+lag1.plot(DP1_Seasonal_Data_TS,4)
+lag1.plot(DP2_3_Seasonal_Data_TS,4)
+```
+
+Plot the ACF for lags 1 to 20
+```{r}
+acf(CDM1_2_Seasonal_Data_TS, xlim=c(1,20))
+acf(CCSP1_2_Seasonal_Data_TS, xlim=c(1,20))
+acf(CCSP3_Seasonal_Data_TS, xlim=c(1,20))
+acf(EB1_Seasonal_Data_TS, xlim=c(1,20)) #from 1993
+acf(CB1_SC1_3_Seasonal_Data_TS, xlim=c(1,20))
+acf(WC1_MC1_Seasonal_Data_TS, xlim=c(1,20))
+acf(GI1_TI1_Seasonal_Data_TS, xlim=c(1,20)) #from 1985
+acf(MB1_Seasonal_Data_TS, xlim=c(1,20))
+acf(DP1_Seasonal_Data_TS, xlim=c(1,20))
+acf(DP2_3_Seasonal_Data_TS, xlim=c(1,20))
+acf(CDM1_2_Seasonal_Data_TS, xlim=c(1,20))
+```
+
+WHAT THIS WILL TELL YOU: if there’s anything going on beyond a 1-year lag
+
+Step 2: Once you’ve determined the appropriate lag interval, then you can calculate the autocorrelation for the series
+Scatter plot with one point per Timepoint:
+X-axis is the kelp value in Y(i)
+Y-axis is the kelp biomass value in Y(i-lag)
+Third plot on this webpage for a model: https://online.stat.psu.edu/stat462/node/188/
+
+Change the data to numeric
+
+```{r}
+numCDM1_2_Seasonal_Data_TS<- as.numeric(CDM1_2_Seasonal_Data_TS)
+numCCSP1_2_Seasonal_Data_TS<- as.numeric(CCSP1_2_Seasonal_Data_TS)
+numCCSP3_Seasonal_Data_TS<- as.numeric(CCSP3_Seasonal_Data_TS)
+numEB1_Seasonal_Data_TS<- as.numeric(EB1_Seasonal_Data_TS)
+numCB1_SC1_3_Seasonal_Data_TS<- as.numeric(CB1_SC1_3_Seasonal_Data_TS)
+numWC1_MC1_Seasonal_Data_TS<- as.numeric(WC1_MC1_Seasonal_Data_TS)
+numGI1_TI1_Seasonal_Data_TS<- as.numeric(GI1_TI1_Seasonal_Data_TS)
+numMB1_Seasonal_Data_TS<- as.numeric(MB1_Seasonal_Data_TS)
+numDP1_Seasonal_Data_TS<- as.numeric(DP1_Seasonal_Data_TS)
+numDP2_3_Seasonal_Data_TS<- as.numeric(DP2_3_Seasonal_Data_TS)
+```
+
+Creating lag 4 values to plot
+```{r}
+CDM1_2lag4 <- lag(numCDM1_2_Seasonal_Data_TS,4)
+CCSP1_2lag4 <- lag(numCCSP1_2_Seasonal_Data_TS,4)
+CCSP3lag4 <- lag(numCCSP3_Seasonal_Data_TS,4)
+EB1lag4 <- lag(numEB1_Seasonal_Data_TS,4)
+CB1_SC1_3lag4 <- lag(numCB1_SC1_3_Seasonal_Data_TS,4)
+WC1_MC1lag4 <- lag(numWC1_MC1_Seasonal_Data_TS)
+GI1_TI1lag4 <- lag(numGI1_TI1_Seasonal_Data_TS,4)
+MB1lag4 <- lag(numMB1_Seasonal_Data_TS,4)
+DP1lag4 <- lag(numDP1_Seasonal_Data_TS,4)
+DP2_3lag4 <- lag(numDP2_3_Seasonal_Data_TS,4)
+```
+
+Bind variable with its lag
+```{r}
+CDM1_2Bind <- cbind(CDM1_2_Seasonal_Data_TS,CDM1_2lag4)
+CCSP1_2Bind <- cbind(CCSP1_2_Seasonal_Data_TS,CCSP1_2lag4)
+CCSP3Bind <- cbind(CCSP3_Seasonal_Data_TS,CCSP3lag4)
+EB1Bind <- cbind(EB1_Seasonal_Data_TS,EB1lag4) #Has NaN values
+CB1_SC1_3Bind <- cbind(CB1_SC1_3_Seasonal_Data_TS,CB1_SC1_3lag4)
+WC1_MC1Bind <- cbind(WC1_MC1_Seasonal_Data_TS,WC1_MC1lag4)
+GI1_TI1Bind <- cbind(GI1_TI1_Seasonal_Data_TS,GI1_TI1lag4) #Has NaN values
+MB1Bind <- cbind(MB1_Seasonal_Data_TS,MB1lag4)
+DP1Bind <- cbind(DP1_Seasonal_Data_TS,DP1lag4)
+DP2_3Bind <- cbind(DP2_3_Seasonal_Data_TS,DP2_3lag4)
+```
+
+Regression for variable and its lag
+```{r}
+CDM1_2_ARfit<- lm(CDM1_2Bind[,1]~CDM1_2Bind[,2])
+CCSP1_2_ARfit<- lm(CCSP1_2Bind[,1]~CCSP1_2Bind[,2])
+CCSP3_ARfit<- lm(CCSP3Bind[,1]~CCSP3Bind[,2])
+EB1_ARfit<- lm(EB1Bind[,1]~EB1Bind[,2]) #Has NaN values could not run
+CB1_SC1_3_ARfit<- lm(CB1_SC1_3Bind[,1]~CB1_SC1_3Bind[,2])
+WC1_MC1_ARfit<- lm(WC1_MC1Bind[,1]~WC1_MC1Bind[,2])
+GI1_TI1_ARfit<- lm(GI1_TI1Bind[,1]~GI1_TI1Bind[,2]) #Has NaN values could not run
+MB1_ARfit<- lm(MB1Bind[,1]~MB1Bind[,2])
+DP1_ARfit<- lm(DP1Bind[,1]~DP1Bind[,2])
+DP2_3_ARfit<- lm(DP2_3Bind[,1]~DP2_3Bind[,2])
+```
+
+Autoregression Coefficient:
+Amy's Code 
+Calculate the correlation coefficient (rho or corr.test)
+```{r}
+cor(CDM1_2Bind[,1], CDM1_2Bind[,2], use = "pairwise.complete.obs")
+cor(CCSP1_2Bind[,1], CCSP1_2Bind[,2], use = "pairwise.complete.obs")
+cor(CCSP3Bind[,1], CCSP3Bind[,2], use = "pairwise.complete.obs")
+cor(EB1Bind[,1], EB1Bind[,2], use = "pairwise.complete.obs")
+cor(CB1_SC1_3Bind[,1], CB1_SC1_3Bind[,2], use = "pairwise.complete.obs")
+cor(WC1_MC1Bind[,1], WC1_MC1Bind[,2], use = "pairwise.complete.obs")
+cor(GI1_TI1Bind[,1], GI1_TI1Bind[,2], use = "pairwise.complete.obs")
+cor(MB1Bind[,1], MB1Bind[,2], use = "pairwise.complete.obs")
+cor(DP1Bind[,1], DP1Bind[,2], use = "pairwise.complete.obs")
+cor(DP2_3Bind[,1], DP2_3Bind[,2], use = "pairwise.complete.obs")
+```
+
+Consecutive Disparity Index
+```{r}
+#CDM1-2
+D_function <- function(Seasonal_Data_TS){
+  n1 <- Seasonal_Data_TS[-length(Seasonal_Data_TS)]
+  ni <- Seasonal_Data_TS[-1]
+  D <- 1/(length(Seasonal_Data_TS)-1)*sum(abs(log((n1 + (0.01*mean(Seasonal_Data_TS)))/(ni+1))))
+  print(D)
+}
+D_function(CDM1_2_Seasonal_Data_TS)
+D_function(CCSP1_2_Seasonal_Data_TS)
+D_function(CCSP3_Seasonal_Data_TS)
+D_function(EB1_Seasonal_Data_TS)
+D_function(CB1_SC1_3_Seasonal_Data_TS)
+D_function(WC1_MC1_Seasonal_Data_TS)
+D_function(GI1_TI1_Seasonal_Data_TS)
+D_function(MB1_Seasonal_Data_TS)
+D_function(DP1_Seasonal_Data_TS)
+D_function(DP2_3_Seasonal_Data_TS)
+```
+
+WHAT IT MEANS: If autocorrelation (aka, regression coefficient or fit of the linear model) is HIGH, 
+then kelp abundance is more predictable, i.e., more persistent
+If autocorrelation is LOW, 
+Then kelp abundance is less predictable and less good
+
+THE BEST SITES: 
+HIGH MEAN, LOW SD, HIGH STATIONARITY, a HIGH AUTOREGRESSION CORRELATION COEFFICIENT
+THE WORST SITES: 
+The opposite of all that

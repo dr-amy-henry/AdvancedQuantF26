@@ -1,0 +1,136 @@
+---
+title: "Burns Birds TSA"
+format: html
+author: Alexis Canney, adapted by Amy King-henry
+datecreated: 5/9/2022
+datemodified: 12/1/2026
+editor: visual
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r Installing Packages}
+# install.packages("tidyverse")
+library(tidyverse)
+# install.packages("dplyr")
+library(dplyr)
+# install.packages("lubridate")
+library(lubridate)
+#install.packages("Kendall")
+library(Kendall)
+```
+
+```{r Importing Data}
+# Clearing the environment if it's too crowded
+# rm(list=ls())
+
+birds <- read.csv(file = "prism_summarized_seasons_NoNA5.csv")
+
+birds
+```
+
+Clean up the data
+```{r}
+interpolated_data <- tibble(precipyear = c(1999, 2005, 2008, 2015, 2016, 2017, 2019), 
+       bird_abundance_per_100_net_hours = c(22.6, 30.5, 15.2, 32, 41, 25, 33))
+
+birds_clean <- birds |> 
+  mutate(
+         season = case_when(
+           round(precipyear) == precipyear ~ "winter",
+           round(precipyear) != precipyear ~ "spring"
+         )) |> 
+  filter(season == "winter") |> 
+  select(precipyear, bird_abundance_per_100_net_hours) |> 
+  rbind(interpolated_data) |> 
+  arrange(precipyear)
+
+birds_clean_spring <- birds |> 
+  mutate(
+         season = case_when(
+           round(precipyear) == precipyear ~ "winter",
+           round(precipyear) != precipyear ~ "spring"
+         )) |> 
+  filter(season == "spring") |> 
+  select(precipyear, bird_abundance_per_100_net_hours)
+
+```
+
+Preliminary Visualization
+```{r}
+ggplot(birds_clean)+
+  aes(x=precipyear, y=bird_abundance_per_100_net_hours)+
+  geom_line()
+  
+ggplot(birds_clean_spring)+
+  aes(x=precipyear, y=bird_abundance_per_100_net_hours)+
+  geom_line()
+  
+```
+
+
+```{r}
+# Make time series data
+ts_birds <- ts(birds_clean$bird_abundance_per_100_net_hours)
+```
+
+Mann-Kendall Trend Test
+```{r}
+# A Mann-Kendall Trend Test is used to determine whether or not a trend exists in time series data. It is a non-parametric test, meaning there is no underlying assumption made about the normality of the data.
+# Note that we can also perform a seasonally-adjusted Mann-Kendall Trend Test to account for any seasonality in the data by using the SeasonalMannKendall(x) command.
+SeasonalMannKendall(ts_birds)
+# tau = 0.26, 2-sided pvalue =0.039728
+# Significant!
+
+```
+
+Autocorrelation function:
+```{r}
+acf(ts_birds)
+```
+Partial autocorrelation function:
+```{r}
+pacf(ts_birds)
+```
+
+```{r}
+arima(ts_birds, order = c(0,0,0))
+
+arima(ts_birds, order = c(1,0,0))
+
+arima(ts_birds, order = c(0,0,1))
+
+arima(ts_birds, order = c(0,1,0))
+
+```
+
+New Document
+```{r}
+library(xts)
+library(readr)
+elections_news <- read_csv("elections-stories-over-time-20210111144254.csv", 
+                           col_types = cols(date = col_date(format = "%Y-%m-%d")))
+
+en <- as.xts(x = elections_news$ratio, order.by = elections_news$date)
+
+en2 <- rollmean(en, k = 2)
+en4 <- rollmean(en, k = 4)
+en8 <- rollmean(en, k = 8)
+en16 <- rollmean(en, k = 16)
+en32 <- rollmean(en, k = 32)
+
+enALL <- merge.xts(en, en2, en4, en8, en16, en32)
+
+# notice the NA elements increasing as the width of the moving average increase
+head(enALL, 10) 
+```
+
+```{r}
+plot.xts(enALL["2015-01-01/2016-01-01"], multi.panel = T)
+```
+```{r}
+
+```
+
